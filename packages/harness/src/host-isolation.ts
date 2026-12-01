@@ -8,7 +8,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, sep } from "node:path";
 import { OWNER_MANIFEST } from "./owned-temp-root.js";
 
 /**
@@ -35,6 +35,25 @@ export interface HostIsolation {
  */
 const WHITESPACE = /\s+/;
 export const SANDBOX_NODE_OPTIONS = ["--preserve-symlinks", "--preserve-symlinks-main"];
+
+function realOrSame(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		return path;
+	}
+}
+
+/**
+ * Whether the workspace lies in the temp folder, whose parents the sandbox denies. Only there do
+ * commands need the symlink flags. A checkout elsewhere keeps Node's usual resolution, so a CLI
+ * reached through `node_modules/.bin`, such as `bunx nx`, still finds its own modules.
+ */
+export function workspaceInTemp(cwd: string): boolean {
+	const temp = realOrSame(tmpdir());
+	const workspace = realOrSame(cwd);
+	return workspace === temp || workspace.startsWith(`${temp}${sep}`);
+}
 
 /** `NODE_OPTIONS` for commands run inside a sealed workspace, keeping any existing options. */
 export function sandboxNodeOptions(existing?: string): string {
@@ -262,7 +281,7 @@ export function claudeIsolationSettings(isolation: HostIsolation): string {
 				allowRead: uniquePaths([isolation.cwd, ...(isolation.allowedRoots ?? [])]),
 			},
 		},
-		env: { NODE_OPTIONS: sandboxNodeOptions() },
+		...(workspaceInTemp(isolation.cwd) ? { env: { NODE_OPTIONS: sandboxNodeOptions() } } : {}),
 		permissions: {
 			blockReadsOutsideWorkingDirectories: true,
 			...(isolation.allowedRoots?.length

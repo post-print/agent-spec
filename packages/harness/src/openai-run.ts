@@ -14,6 +14,7 @@ import {
 	prepareSandboxPath,
 	sandboxNodeOptions,
 	tomlString,
+	workspaceInTemp,
 } from "./host-isolation.js";
 import { createLiveNotifyState, emitLiveAgentEvents } from "./live-agent-event.js";
 import { type McpServerConfig, resolveMcpServers } from "./mcp.js";
@@ -581,7 +582,7 @@ async function executeOpenaiRun(
 	const abort = new AbortController();
 	const env = buildOpenaiEnv(authMode, options.apiKey);
 	// Codex is a native binary, so this reaches only the agent's shell commands.
-	env.NODE_OPTIONS = sandboxNodeOptions(env.NODE_OPTIONS);
+	if (workspaceInTemp(options.cwd)) env.NODE_OPTIONS = sandboxNodeOptions(env.NODE_OPTIONS);
 	const shimmedPath = prepareSandboxPath(options.cwd, env.PATH);
 	if (shimmedPath) env.PATH = shimmedPath;
 	if (runHome) {
