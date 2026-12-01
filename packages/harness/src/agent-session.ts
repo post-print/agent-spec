@@ -10,6 +10,7 @@ import {
 import { type HostConditions, hostConditions } from "./host-conditions.js";
 import { redactedTail } from "./host-failure.js";
 import type { AgentTrace } from "./types.js";
+import { workerExecPath } from "./worker-node.js";
 
 export interface HarnessSession {
 	capabilities: AgentCapabilities;
@@ -31,6 +32,7 @@ interface SessionInput {
 class SessionWorker {
 	private readonly child = fork(fileURLToPath(new URL("./agent-worker.js", import.meta.url)), [], {
 		stdio: ["ignore", "ignore", "pipe", "ipc"],
+		execPath: workerExecPath(),
 		detached: process.platform !== "win32",
 		execArgv: [],
 		env: { ...process.env, AGENT_HARNESS_SESSION_WORKER: "1" },
