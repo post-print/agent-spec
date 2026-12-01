@@ -20,6 +20,7 @@ import {
 	prepareSealedHome,
 	sandboxNodeOptions,
 	sealedProtectedPaths,
+	workspaceInTemp,
 } from "../host-isolation.js";
 import { OWNER_MANIFEST } from "../owned-temp-root.js";
 
@@ -75,11 +76,26 @@ it("sandboxNodeOptions › adds the symlink flags once and keeps existing option
 	);
 });
 
-it("claudeIsolationSettings › passes the sandbox Node options to tool commands", () => {
+it("claudeIsolationSettings › passes the sandbox Node options to commands in a temp workspace", () => {
+	const cwd = join(tmpdir(), "seal", "workspace");
 	const settings = JSON.parse(
-		claudeIsolationSettings({ cwd: "/tmp/seal/workspace", readOnly: false, protectedPaths: [] }),
+		claudeIsolationSettings({ cwd, readOnly: false, protectedPaths: [] }),
 	);
 	expect(settings.env).toEqual({ NODE_OPTIONS: "--preserve-symlinks --preserve-symlinks-main" });
+});
+
+it("claudeIsolationSettings › leaves Node's resolution alone for a checkout outside temp", () => {
+	const cwd = join(homedir(), "checkout");
+	expect(workspaceInTemp(cwd)).toBe(false);
+	const settings = JSON.parse(
+		claudeIsolationSettings({ cwd, readOnly: false, protectedPaths: [] }),
+	);
+	expect(settings.env).toBeUndefined();
+});
+
+it("workspaceInTemp › is true for the temp folder and below it only", () => {
+	expect(workspaceInTemp(join(tmpdir(), "seal", "workspace"))).toBe(true);
+	expect(workspaceInTemp(`${tmpdir()}-sibling`)).toBe(false);
 });
 
 it("claudeIsolationSettings › allows Unix sockets only when asked", () => {
