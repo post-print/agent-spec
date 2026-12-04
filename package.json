@@ -47,7 +47,7 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.5.14",
-		"@csark0812/skeleton": "10.2.1",
+		"@csark0812/skeleton": "11.1.4",
 		"@post-print/agent-harness": "workspace:*",
 		"@post-print/agent-test": "workspace:*",
 		"@types/node": "^26.1.1",
