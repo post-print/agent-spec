@@ -37,13 +37,42 @@ export async function recoverOwnedRoots(
 	const root = options.temporaryRoot ?? tmpdir();
 	const minimumAgeMs = options.minimumAgeMs ?? DEFAULT_MINIMUM_AGE_MS;
 	validateAge(minimumAgeMs);
-	for (const entry of await readdir(root, { withFileTypes: true })) {
-		if (!entry.isDirectory() || !entry.name.startsWith(rootKind.prefix)) continue;
-		const path = join(root, entry.name);
+	const paths = (await readdir(root, { withFileTypes: true }))
+		.filter((entry) => entry.isDirectory() && entry.name.startsWith(rootKind.prefix))
+		.map((entry) => join(root, entry.name));
+	await recoverOwnedPaths(rootKind, paths, minimumAgeMs);
+}
+
+/**
+ * Removes the named roots of this kind whose owner is gone, for roots in a folder the harness
+ * cannot list. Returns the paths that are gone, removed now or already missing.
+ */
+export async function recoverOwnedPaths(
+	rootKind: OwnedRootKind,
+	paths: readonly string[],
+	minimumAgeMs = DEFAULT_MINIMUM_AGE_MS,
+): Promise<string[]> {
+	validateAge(minimumAgeMs);
+	const gone: string[] = [];
+	for (const path of paths) {
 		const manifest = await readManifest(path, rootKind);
-		if (!manifest) continue;
+		if (!manifest) {
+			if (!(await exists(path))) gone.push(path);
+			continue;
+		}
 		if (!(await canRecover(manifest, minimumAgeMs))) continue;
 		await removeOwnedTree(path);
+		gone.push(path);
+	}
+	return gone;
+}
+
+async function exists(path: string): Promise<boolean> {
+	try {
+		await lstat(path);
+		return true;
+	} catch {
+		return false;
 	}
 }
 

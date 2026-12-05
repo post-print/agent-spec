@@ -1,6 +1,6 @@
 import { expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -59,15 +59,11 @@ it("sealed recovery preserves unknown and young roots and removes only expired d
 	}
 });
 it("setup failure removes the allocated root", async () => {
-	const sealRoot = sealedWorkspaceRoot();
-	await mkdir(sealRoot, { recursive: true });
-	const before = new Set(await readdir(sealRoot));
+	const before = new Set(siblingSealedWorkspaces("/none/"));
 	await expect(
 		createSealedWorkspace({ callerCwd: tmpdir(), workspace: "missing-storage-fixture" }),
 	).rejects.toThrow();
-	const added = (await readdir(sealRoot)).filter(
-		(name) => name.startsWith("agent-harness-seal-") && !before.has(name),
-	);
+	const added = siblingSealedWorkspaces("/none/").filter((path) => !before.has(path));
 	expect(added).toEqual([]);
 });
 it("forced termination leaves a recoverable manifest and recovery removes the owned root", async () => {
@@ -128,16 +124,19 @@ it("seals outside the temp folder, which sandboxes deny with every folder under 
 		await sealed.cleanup();
 	}
 });
-it("names the other sealed workspaces so a sandbox can deny them", async () => {
-	const root = await mkdtemp(join(tmpdir(), "seal-siblings-"));
+it("seals in a folder nobody can list, and names the other seals so a sandbox can deny them", async () => {
+	const own = await allocateSealedWorkspace();
+	const other = await allocateSealedWorkspace();
 	try {
-		for (const name of ["agent-harness-seal-own", "agent-harness-seal-other", "unrelated"])
-			await mkdir(join(root, name, "workspace"), { recursive: true });
-		const own = join(root, "agent-harness-seal-own", "workspace");
-		expect(siblingSealedWorkspaces(own, root)).toEqual([join(root, "agent-harness-seal-other")]);
-		expect(siblingSealedWorkspaces(own, join(root, "missing"))).toEqual([]);
+		expect(statSync(sealedWorkspaceRoot()).mode & 0o777).toBe(0o300);
+		const otherRoot = dirname(other.path);
+		expect(siblingSealedWorkspaces(own.path)).toContain(otherRoot);
+		expect(siblingSealedWorkspaces(own.path)).not.toContain(dirname(own.path));
+		await other.cleanup();
+		expect(siblingSealedWorkspaces(own.path)).not.toContain(otherRoot);
 	} finally {
-		await rm(root, { recursive: true, force: true });
+		await own.cleanup();
+		await other.cleanup();
 	}
 });
 it("lets AGENT_HARNESS_SEAL_ROOT choose the seal folder", () => {
