@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { basename, join } from "node:path";
@@ -60,7 +60,18 @@ async function unindex(paths: readonly string[]): Promise<void> {
  * listed, but a path that is known can still be read.
  */
 export function siblingSealedWorkspaces(ownWorkspace: string): string[] {
-	return indexedSeals().filter((path) => !ownWorkspace.startsWith(`${path}/`));
+	// A host can report the workspace by another spelling, such as /private/var on macOS; a seal
+	// is compared by its real path, or it would deny itself.
+	const own = `${realOrSelf(ownWorkspace)}/`;
+	return indexedSeals().filter((path) => !own.startsWith(`${realOrSelf(path)}/`));
+}
+
+function realOrSelf(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		return path;
+	}
 }
 
 /**

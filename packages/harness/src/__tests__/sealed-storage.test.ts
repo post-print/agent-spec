@@ -1,7 +1,7 @@
 import { expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ownerIsActive, processOwner } from "../process-owner.js";
@@ -139,6 +139,22 @@ it("seals in a folder nobody can list, and names the other seals so a sandbox ca
 		await other.cleanup();
 	}
 });
+it("never names a run's own seal when the host spells its workspace another way", async () => {
+	// macOS hosts report /var/tmp as /private/var/tmp; a link to the seal stands in for that here.
+	const own = await allocateSealedWorkspace();
+	const links = await mkdtemp(join(tmpdir(), "seal-spelling-"));
+	try {
+		const link = join(links, "seal");
+		await symlink(dirname(own.path), link);
+		const spelled = join(link, "workspace");
+		expect(realpathSync(spelled)).toBe(realpathSync(own.path));
+		expect(siblingSealedWorkspaces(spelled)).not.toContain(dirname(own.path));
+	} finally {
+		await rm(links, { recursive: true, force: true });
+		await own.cleanup();
+	}
+});
+
 it("lets AGENT_HARNESS_SEAL_ROOT choose the seal folder", () => {
 	expect(sealedWorkspaceRoot({ AGENT_HARNESS_SEAL_ROOT: "/srv/seals" })).toBe("/srv/seals");
 });
