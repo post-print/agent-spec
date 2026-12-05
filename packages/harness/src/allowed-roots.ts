@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
+import { sealedWorkspaceRoot } from "./sealed-storage.js";
 import { isPathUnderRoot } from "./working-tree-guard.js";
 
 const HOME_PREFIX = /^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/;
@@ -25,6 +26,7 @@ function refusal(root: string, guard: { protectedPaths: readonly string[]; sealH
 	if (root === "/") return "it is the whole filesystem";
 	for (const [name, path] of [
 		["the temp folder, which holds sibling workspaces", tmpdir()],
+		["the sealed-workspace folder, which holds sibling workspaces", sealedWorkspaceRoot()],
 		["the home folder", homedir()],
 	] as const)
 		if (isPathUnderRoot(path, root) || isPathUnderRoot(realOrResolved(path), root))

@@ -10,6 +10,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, sep } from "node:path";
 import { OWNER_MANIFEST } from "./owned-temp-root.js";
+import { siblingSealedWorkspaces } from "./sealed-storage.js";
 
 /**
  * Host-enforced filesystem limits for one agent or reviewer session. The workspace stays
@@ -183,7 +184,7 @@ export function sealedProtectedPaths(cwd: string, protectedPaths: readonly strin
 		throw new Error(
 			`A sealed home needs a workspace outside ${home}; set TMPDIR to a folder outside it`,
 		);
-	return [...protectedPaths, home];
+	return [...protectedPaths, home, ...siblingSealedWorkspaces(cwd)];
 }
 
 /** Codex permission profile name installed for every harness run. */
