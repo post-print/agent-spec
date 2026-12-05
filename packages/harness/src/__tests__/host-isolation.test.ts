@@ -183,12 +183,26 @@ describe("prepareSandboxPath", () => {
 	});
 });
 
+it("sealedProtectedPaths denies the run's own seal manifest beside its workspace", () => {
+	const seal = mkdtempSync(join(tmpdir(), "seal-manifest-"));
+	try {
+		const cwd = join(seal, "workspace");
+		mkdirSync(cwd);
+		expect(sealedProtectedPaths(cwd, [])).not.toContain(join(seal, OWNER_MANIFEST));
+		writeFileSync(join(seal, OWNER_MANIFEST), "{}");
+		expect(sealedProtectedPaths(cwd, [])).toContain(join(seal, OWNER_MANIFEST));
+	} finally {
+		rmSync(seal, { recursive: true, force: true });
+	}
+});
+
 describe("a sealed home", () => {
 	it("denies the real home to the agent and gives it a fresh one with a git identity", () => {
 		const cwd = mkdtempSync(join(tmpdir(), "sealed-home-"));
 		try {
 			const denied = sealedProtectedPaths(cwd, ["/checkout"]);
-			expect(denied).toEqual(["/checkout", homedir()]);
+			// Other seals that exist now are denied too; the list depends on what else is running.
+			expect(denied.slice(0, 2)).toEqual(["/checkout", homedir()]);
 			const settings = JSON.parse(
 				claudeIsolationSettings({ cwd, readOnly: false, protectedPaths: denied }),
 			);

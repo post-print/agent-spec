@@ -184,7 +184,16 @@ export function sealedProtectedPaths(cwd: string, protectedPaths: readonly strin
 		throw new Error(
 			`A sealed home needs a workspace outside ${home}; set TMPDIR to a folder outside it`,
 		);
-	return [...protectedPaths, home, ...siblingSealedWorkspaces(cwd)];
+	return [...protectedPaths, home, ...siblingSealedWorkspaces(cwd), ...ownSealManifest(cwd)];
+}
+
+/**
+ * The run's own seal manifest, beside its workspace. The temp-folder deny used to hide it; the seal
+ * folder outside the temp folder does not, so it is denied by path.
+ */
+function ownSealManifest(cwd: string): string[] {
+	const manifest = join(dirname(cwd), OWNER_MANIFEST);
+	return existsSync(manifest) ? [manifest] : [];
 }
 
 /** Codex permission profile name installed for every harness run. */
