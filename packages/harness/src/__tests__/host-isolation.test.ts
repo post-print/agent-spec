@@ -19,6 +19,7 @@ import {
 	prepareSandboxPath,
 	prepareSealedHome,
 	sandboxNodeOptions,
+	sealDeniedPaths,
 	sealedProtectedPaths,
 	workspaceInTemp,
 } from "../host-isolation.js";
@@ -181,6 +182,27 @@ describe("prepareSandboxPath", () => {
 		expect(existsSync(join(files, "bin", "npx"))).toBe(true);
 		expect(prepareSealedHome(workspace)).toBe(join(files, "home"));
 	});
+});
+
+it("a sealed workspace's sandbox denies its own seal manifest, sealed home or not", () => {
+	const parent = mkdtempSync(join(tmpdir(), "seal-manifest-"));
+	try {
+		const seal = join(parent, "agent-harness-seal-test");
+		const cwd = join(seal, "workspace");
+		mkdirSync(cwd, { recursive: true });
+		expect(sealDeniedPaths(cwd)).not.toContain(join(seal, OWNER_MANIFEST));
+		writeFileSync(join(seal, OWNER_MANIFEST), "{}");
+		expect(sealDeniedPaths(cwd)).toContain(join(seal, OWNER_MANIFEST));
+		const args = codexPermissionArgs({ cwd, readOnly: false, protectedPaths: [] }).join(" ");
+		expect(args).toContain(`${JSON.stringify(join(seal, OWNER_MANIFEST))}="deny"`);
+		const settings = JSON.parse(
+			claudeIsolationSettings({ cwd, readOnly: false, protectedPaths: [] }),
+		);
+		expect(settings.sandbox.filesystem.denyRead).toContain(join(seal, OWNER_MANIFEST));
+		expect(sealDeniedPaths(join(parent, "plain", "workspace"))).toEqual([]);
+	} finally {
+		rmSync(parent, { recursive: true, force: true });
+	}
 });
 
 describe("a sealed home", () => {
