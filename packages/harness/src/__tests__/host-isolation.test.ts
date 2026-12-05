@@ -19,6 +19,7 @@ import {
 	prepareSandboxPath,
 	prepareSealedHome,
 	sandboxNodeOptions,
+	sealDeniedPaths,
 	sealedProtectedPaths,
 	workspaceInTemp,
 } from "../host-isolation.js";
@@ -183,16 +184,24 @@ describe("prepareSandboxPath", () => {
 	});
 });
 
-it("sealedProtectedPaths denies the run's own seal manifest beside its workspace", () => {
-	const seal = mkdtempSync(join(tmpdir(), "seal-manifest-"));
+it("a sealed workspace's sandbox denies its own seal manifest, sealed home or not", () => {
+	const parent = mkdtempSync(join(tmpdir(), "seal-manifest-"));
 	try {
+		const seal = join(parent, "agent-harness-seal-test");
 		const cwd = join(seal, "workspace");
-		mkdirSync(cwd);
-		expect(sealedProtectedPaths(cwd, [])).not.toContain(join(seal, OWNER_MANIFEST));
+		mkdirSync(cwd, { recursive: true });
+		expect(sealDeniedPaths(cwd)).not.toContain(join(seal, OWNER_MANIFEST));
 		writeFileSync(join(seal, OWNER_MANIFEST), "{}");
-		expect(sealedProtectedPaths(cwd, [])).toContain(join(seal, OWNER_MANIFEST));
+		expect(sealDeniedPaths(cwd)).toContain(join(seal, OWNER_MANIFEST));
+		const args = codexPermissionArgs({ cwd, readOnly: false, protectedPaths: [] }).join(" ");
+		expect(args).toContain(`${JSON.stringify(join(seal, OWNER_MANIFEST))}="deny"`);
+		const settings = JSON.parse(
+			claudeIsolationSettings({ cwd, readOnly: false, protectedPaths: [] }),
+		);
+		expect(settings.sandbox.filesystem.denyRead).toContain(join(seal, OWNER_MANIFEST));
+		expect(sealDeniedPaths(join(parent, "plain", "workspace"))).toEqual([]);
 	} finally {
-		rmSync(seal, { recursive: true, force: true });
+		rmSync(parent, { recursive: true, force: true });
 	}
 });
 
@@ -201,8 +210,7 @@ describe("a sealed home", () => {
 		const cwd = mkdtempSync(join(tmpdir(), "sealed-home-"));
 		try {
 			const denied = sealedProtectedPaths(cwd, ["/checkout"]);
-			// Other seals that exist now are denied too; the list depends on what else is running.
-			expect(denied.slice(0, 2)).toEqual(["/checkout", homedir()]);
+			expect(denied).toEqual(["/checkout", homedir()]);
 			const settings = JSON.parse(
 				claudeIsolationSettings({ cwd, readOnly: false, protectedPaths: denied }),
 			);

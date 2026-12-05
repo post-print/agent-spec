@@ -8,9 +8,9 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, join, sep } from "node:path";
+import { basename, delimiter, dirname, join, sep } from "node:path";
 import { OWNER_MANIFEST } from "./owned-temp-root.js";
-import { siblingSealedWorkspaces } from "./sealed-storage.js";
+import { SEALED_WORKSPACE_DIR_PREFIX, siblingSealedWorkspaces } from "./sealed-storage.js";
 
 /**
  * Host-enforced filesystem limits for one agent or reviewer session. The workspace stays
@@ -184,16 +184,25 @@ export function sealedProtectedPaths(cwd: string, protectedPaths: readonly strin
 		throw new Error(
 			`A sealed home needs a workspace outside ${home}; set TMPDIR to a folder outside it`,
 		);
-	return [...protectedPaths, home, ...siblingSealedWorkspaces(cwd), ...ownSealManifest(cwd)];
+	return [...protectedPaths, home];
 }
 
 /**
- * The run's own seal manifest, beside its workspace. The temp-folder deny used to hide it; the seal
- * folder outside the temp folder does not, so it is denied by path.
+ * Paths a sealed workspace's sandbox denies besides its protected paths: every other seal, and
+ * its own seal manifest beside the workspace. The temp-folder deny used to hide both; the seal
+ * folder outside the temp folder does not, so they are denied by path. Any agent or judge whose
+ * workspace is a seal gets them, whether or not its home is sealed.
  */
-function ownSealManifest(cwd: string): string[] {
-	const manifest = join(dirname(cwd), OWNER_MANIFEST);
-	return existsSync(manifest) ? [manifest] : [];
+export function sealDeniedPaths(cwd: string): string[] {
+	const seal = dirname(cwd);
+	if (!basename(seal).startsWith(SEALED_WORKSPACE_DIR_PREFIX)) return [];
+	const manifest = join(seal, OWNER_MANIFEST);
+	return [...siblingSealedWorkspaces(cwd), ...(existsSync(manifest) ? [manifest] : [])];
+}
+
+/** Everything the host sandbox denies for this isolation. */
+function deniedPaths(isolation: HostIsolation): string[] {
+	return uniquePaths([...isolation.protectedPaths, ...sealDeniedPaths(isolation.cwd)]);
 }
 
 /** Codex permission profile name installed for every harness run. */
@@ -221,7 +230,7 @@ function uniquePaths(paths: readonly string[]): string[] {
 export function codexPermissionArgs(isolation: HostIsolation): string[] {
 	const profile = `permissions.${CODEX_PERMISSION_PROFILE}`;
 	const workspaceAccess = isolation.readOnly ? "read" : "write";
-	const denied = uniquePaths(isolation.protectedPaths).map((path) => `${tomlString(path)}="deny"`);
+	const denied = deniedPaths(isolation).map((path) => `${tomlString(path)}="deny"`);
 	const filesystem = [
 		'":tmpdir"="deny"',
 		'":slash_tmp"="deny"',
@@ -277,7 +286,7 @@ export function claudeUnconfinedSettings(isolation: HostIsolation): string {
  * rules block Read/Grep/Glob outside the working directory and inside protected paths.
  */
 export function claudeIsolationSettings(isolation: HostIsolation): string {
-	const protectedPaths = uniquePaths(isolation.protectedPaths);
+	const protectedPaths = deniedPaths(isolation);
 	return JSON.stringify({
 		sandbox: {
 			enabled: true,
