@@ -72,7 +72,7 @@ Manual host-agent proof after host login uses `bun run test:capabilities` or `bu
 
 `validate:changed` fails a live coverage-candidate path with no owning paper (`uncovered-changed-path`). A change to a file that a document lists in `review-deps` should change that document in the same commit. Every run (`bun run validate:changed -- --staged`, the pre-commit hook, and `validate:ci`) reports `review-dependency-changed` as a warning; it does not block the commit. If the document is still correct after a full re-read, leave it unchanged.
 
-Before opening a pull request, run `npx --no-install skeleton review prepare --base origin/main`, then re-read and update every document it lists. If it names human-review paths (`[review] humanPaths` in `skeleton.toml`), a person must review those changes; do not approve them with an agent review.
+Open a pull request as a draft, then run `npx --no-install skeleton review prepare --base origin/main` and re-read and update every document it lists. Follow the [skeleton skill](.agents/skills/skeleton/SKILL.md#review-a-pull-request): let every review finish, post the findings as pull request comments, then fix them and record each outcome in its thread. If it names human-review paths (`[review] humanPaths` in `skeleton.toml`), a person must review those changes; do not approve them with an agent review or mark the pull request ready.
 
 ## Layout
 
