@@ -13,9 +13,9 @@ npm install -D @csark0812/skeleton
 npx skeleton init --skills
 ```
 
-Init adds a bounded `skeleton context` guide to `AGENTS.md` and adds `.skeleton/catalog.md` to `.gitignore`. A `no-context` result includes a recovery action to inspect code, tests, and nearby docs; repair an existing owner or document durable behavior; and repeat the same request until it finds the owner. Read-only tasks report the gap without editing. `--skills` copies this skill from the installed package so its guidance matches the CLI version. Edit `skeleton.toml` scan trees for the repository shape. Legacy `.skeleton/config.yaml` loads only when `skeleton.toml` is absent.
+Init adds a bounded `skeleton context` guide to `AGENTS.md` and adds `.skeleton/catalog.md` to `.gitignore`. A `no-context` result includes a recovery action to inspect code, tests, and nearby docs; repair an existing owner or document durable behavior; and repeat the same request until it finds the owner. Read-only tasks report the gap without editing. A `holdout` result means the session is in the 10% comparison sample ([telemetry](../../docs/telemetry.md#context-holdout)): work without context and do not run it again. `--skills` copies this skill from the installed package so its guidance matches the CLI version. Edit `skeleton.toml` scan trees for the repository shape. Legacy `.skeleton/config.yaml` loads only when `skeleton.toml` is absent.
 
-For ordinary source tasks, context includes `test-command` when it can derive the repository-native focused runner, and the guide stops after that command passes. It marks an excerpt that is the entire file `whole-file`, and adds a `reference` line for each tracked file and line that names a code identifier from the request, so a rename edits that list instead of searching. It does not ask the agent to run repository audits or validation unless the user requested them or the focused test fails. Before a pull request it tells agents to run `skeleton review prepare --base <base branch>` and stop on any human-review path.
+For ordinary source tasks, context includes `test-command` when it can derive the repository-native focused runner, and the guide stops after that command passes. It marks an excerpt that is the entire file `whole-file`, and adds a `reference` line for each tracked file and line that names a code identifier from the request, so a rename edits that list instead of searching. It does not ask the agent to run repository audits or validation unless the user requested them or the focused test fails. For a pull request it tells agents to open a draft, run `skeleton review prepare --base <base branch>`, post the findings as comments before fixing them, and leave human-review paths to a person.
 
 ## Documentation workflow
 
@@ -45,7 +45,8 @@ Bare `--fix` changes anchors and legacy SSOT markers; it never edits document pr
 | `context <query> \| --path <path> [--staged] [--max-chars=N]` | Read-only canonical-document, source-owner, and focused-test evidence. |
 | `build-plugin [--check]` | Build or verify plugin `.mjs` siblings. |
 | `validate changed [--staged] [--base <ref>]` | Validate changed paths and their owning papers. |
-| `review prepare [--staged \| --base <ref>] [--json] [--run]` | Print a fresh-context review bundle; `--run` pipes it to `[review] command`. |
+| `review prepare [--staged \| --base <ref>] [--paths=a,b] [--json] [--run]` | Print a fresh-context review bundle; `--run` pipes it to `[review] command` once per planned reviewer, in parallel. |
+| `telemetry [on\|off\|status]` | Anonymous usage telemetry, on by default. `DO_NOT_TRACK=1` or `SKELETON_TELEMETRY=0` turns it off; fields in [telemetry](https://github.com/csark0812/skeleton/blob/main/docs/telemetry.md). |
 
 When `context` reports `changed-since-review`, it also prints an `action` line requiring the final document to be checked against the returned sources and every mismatch to be corrected before finishing.
 
@@ -57,17 +58,20 @@ Consumer prevention also requires `review-deps` for active implementation claims
 
 `audit --json` emits the schema in `schemas/result.schema.json`. `validate changed` remains plain text.
 
-## Review before a PR
+## Review a pull request
 
-`review prepare` stdout is the whole reviewer prompt: contract, human-review paths, documents to re-read and update, matching `REVIEW.md` guides, `AGENTS.md` without its agent context guide, and the diff. Configure it in `skeleton.toml`:
+`review prepare` stdout is the whole reviewer prompt: contract, human-review paths, documents to re-read and update, commit messages as stated intent (with `--base`), matching `REVIEW.md` guides, `AGENTS.md` without its agent context guide, and the diff, which lists lockfiles and generated files by name instead of including them. Configure it in `skeleton.toml`:
 
 ```toml
 [review]
 humanPaths = [".github/workflows/**", "src/auth/**"]   # an agent review does not count here
 command = "./scripts/review-agent.sh"                  # optional; reads the bundle on stdin
+# reviewers = 2                                        # optional; fixed count for every change, turns off the tiers
 ```
 
-A finding line is `<severity>\t<file>:<line>\t<bug class>\t<what breaks>`, with severity `important`, `nit`, or `pre-existing`. Only `important` blocks the author. Enforce human approval for `humanPaths` with CODEOWNERS and branch protection.
+`review prepare` prints how many independent reviews to start on stderr: one for a prose-only change of 300 lines or fewer, outside agent instructions, and two for anything else. Act on every finding from any of them. In tests, one review missed 2% of seeded defects and two merged reviews missed 0.9%, at twice the tokens; the one-review tier is not measured. Set `reviewers` to use a fixed count for every change.
+
+A finding line is `<severity>\t<file>:<line>\t<bug class>\t<what breaks>`, with severity `important`, `decision`, `nit`, or `pre-existing`. `important` blocks the author until fixed. `decision` marks a change to documented behavior; it blocks until the user's request confirms the change or a person decides. Enforce human approval for `humanPaths` with CODEOWNERS and branch protection.
 
 ## Skill ownership
 
